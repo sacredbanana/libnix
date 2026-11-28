@@ -36,24 +36,28 @@
 #ifndef SPINLOCK_H
 #define SPINLOCK_H
 
-#include <exec/execbase.h>
-#include <exec/tasks.h>
-#include <proto/exec.h>
+/*
+ * <stdio.h> includes this header, so it must not drag the Exec headers into
+ * every program: their LONG, SHORT, BYTE, FLOAT, GLOBAL ... collide with
+ * names in portable code (binutils' ld grammar, for one), so the inline
+ * parts below use only plain C types.  (No __libnix__ guard: the driver
+ * defines that for every program linked with libnix.)
+ */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct {
-    ULONG lock;
+    unsigned long lock;
 } spinlock_t;
 
 typedef struct {
     union {
         spinlock_t lock;
-        UWORD count;
+        unsigned short count;
     };
-    ULONG owner;
+    unsigned long owner;
 } rspinlock_t;
 
 /* Handles contention by yielding the CPU until the lock becomes available. */
@@ -69,7 +73,7 @@ static inline void __initRecursiveSpinLock(rspinlock_t *lock asm("a0")) {
  * Calls the slow path only if the lock is already held.
  */
 static inline void __spinLock(spinlock_t *l asm("a0")) {
-    BYTE locked;
+    signed char locked;
 
     __asm__ volatile (
         "bset #0, %0\n\t"
@@ -95,16 +99,16 @@ static inline void __spinUnlock(spinlock_t *l asm("a0")) {
  */
 static inline void __recursiveSpinLock(rspinlock_t *l asm("a0")) {
     __asm__ volatile ("" ::: "memory");
-    struct ExecBase *SysBase = *(struct ExecBase **) 4;
-    struct Task *dis = SysBase->ThisTask;
-    if (l->owner == (ULONG) dis) {
+    /* SysBase->ThisTask: ExecBase is at address 4, ThisTask at offset 276 */
+    unsigned long dis = *(unsigned long *)(*(char **) 4 + 276);
+    if (l->owner == dis) {
         ++l->count;
         return;
     }
 
     __spinLock(&l->lock);
     l->count = 1;
-    l->owner = (ULONG) dis;
+    l->owner = dis;
 }
 
 /* Releases one recursion level.

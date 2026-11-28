@@ -24,6 +24,9 @@
  *  Author: Stefan "Bebbo" Franke
  */
 
+#include <exec/execbase.h>
+#include <exec/tasks.h>
+#include <proto/exec.h>
 #include "spinlock.h"
 
 /*
